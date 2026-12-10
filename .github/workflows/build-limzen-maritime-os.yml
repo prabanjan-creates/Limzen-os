@@ -35,55 +35,55 @@ jobs:
                    config/includes.chroot/etc
 
           cat << 'MOTD' > config/includes.chroot/etc/motd
-========================================================================
-   LIMZEN MARITIME OS (Debian Base) — Shipboard & Offline Operations
-   Limzen Exports Private Limited | Prabanjan Palani
-   Ecosystem: ai.limzen.in | walkie.limzen.in | marineatlas.limzen.in
-========================================================================
-MOTD
+          ========================================================================
+             LIMZEN MARITIME OS (Debian Base) - Shipboard & Offline Operations
+             Limzen Exports Private Limited | Prabanjan Palani
+             Ecosystem: ai.limzen.in | walkie.limzen.in | marineatlas.limzen.in
+          ========================================================================
+          MOTD
 
           cat << 'CTL' > config/includes.chroot/usr/local/bin/limzen-ctl
-#!/usr/bin/env bash
-set -euo pipefail
+          #!/usr/bin/env bash
+          set -euo pipefail
 
-case "${1:-status}" in
-  status)
-    echo "=== LIMZEN MARITIME OS TELEMETRY ==="
-    echo "Hostname : $(hostname)"
-    echo "Kernel   : $(uname -r)"
-    echo "Uptime   : $(uptime -p || true)"
-    echo "IP Addr  : $(hostname -I 2>/dev/null || echo 'Offline / Air-gapped')"
-    echo "Disk     : $(df -h / | awk 'NR==2{print $3" / "$2" ("$5" used)"}')"
-    ;;
-  netcheck)
-    echo "=== LOW-BANDWIDTH / VSAT / AIR-GAP CHECK ==="
-    ip -brief addr || true
-    getent hosts limzen.in ai.limzen.in 2>/dev/null || echo "DNS unavailable (Offline shipboard mode active)"
-    ;;
-  help|*)
-    echo "Usage: limzen-ctl {status|netcheck|help}"
-    ;;
-esac
-CTL
+          case "${1:-status}" in
+            status)
+              echo "=== LIMZEN MARITIME OS TELEMETRY ==="
+              echo "Hostname : $(hostname)"
+              echo "Kernel   : $(uname -r)"
+              echo "Uptime   : $(uptime -p || true)"
+              echo "IP Addr  : $(hostname -I 2>/dev/null || echo 'Offline / Air-gapped')"
+              echo "Disk     : $(df -h / | awk 'NR==2{print $3" / "$2" ("$5" used)"}')"
+              ;;
+            netcheck)
+              echo "=== LOW-BANDWIDTH / VSAT / AIR-GAP CHECK ==="
+              ip -brief addr || true
+              getent hosts limzen.in ai.limzen.in 2>/dev/null || echo "DNS unavailable (Offline shipboard mode active)"
+              ;;
+            help|*)
+              echo "Usage: limzen-ctl {status|netcheck|help}"
+              ;;
+          esac
+          CTL
           chmod +x config/includes.chroot/usr/local/bin/limzen-ctl
 
           cat << 'PKG' > config/package-lists/limzen-maritime.list.chroot
-ca-certificates
-curl
-wget
-jq
-rsync
-screen
-tmux
-htop
-net-tools
-iputils-ping
-dnsutils
-python3
-python3-pip
-sqlite3
-unzip
-PKG
+          ca-certificates
+          curl
+          wget
+          jq
+          rsync
+          screen
+          tmux
+          htop
+          net-tools
+          iputils-ping
+          dnsutils
+          python3
+          python3-pip
+          sqlite3
+          unzip
+          PKG
 
       - name: Build Bootable ISO (Limzen-Maritime-OS-amd64.iso)
         run: |
