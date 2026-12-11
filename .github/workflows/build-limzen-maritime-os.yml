@@ -12,44 +12,41 @@ jobs:
   build-maritime-os:
     runs-on: ubuntu-latest
     steps:
-      - name: Install live-build, Debian keyring & ISO packaging tools
+      - name: Build Bootable Debian Bookworm ISO inside Native Debian Container
         run: |
-          sudo apt-get update
-          sudo apt-get install -y live-build debian-archive-keyring isolinux syslinux-common xorriso squashfs-tools curl jq python3
+          docker run --rm --privileged \
+            -v "$PWD:/work" \
+            -w /work \
+            debian:bookworm bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y live-build
 
-      - name: Configure Limzen Maritime OS Live Build
-        run: |
-          mkdir -p limzen-os-builder
-          cd limzen-os-builder
+              mkdir -p /build
+              cd /build
 
-          lb config \
-            --mode debian \
-            --distribution bookworm \
-            --architectures amd64 \
-            --keyring-packages debian-archive-keyring \
-            --mirror-bootstrap "http://deb.debian.org/debian/" \
-            --mirror-chroot "http://deb.debian.org/debian/" \
-            --mirror-chroot-security "http://security.debian.org/debian-security/" \
-            --mirror-binary "http://deb.debian.org/debian/" \
-            --mirror-binary-security "http://security.debian.org/debian-security/" \
-            --archive-areas "main contrib non-free non-free-firmware" \
-            --iso-application "Limzen Maritime OS" \
-            --iso-publisher "Limzen Exports Private Limited" \
-            --iso-volume "LIMZEN_MARITIME_OS" \
-            --bootappend-live "boot=live components hostname=limzen-ship quiet splash"
+              lb config \
+                --distribution bookworm \
+                --architectures amd64 \
+                --archive-areas "main contrib non-free non-free-firmware" \
+                --iso-application "Limzen Maritime OS" \
+                --iso-publisher "Limzen Exports Private Limited" \
+                --iso-volume "LIMZEN_MARITIME_OS" \
+                --bootappend-live "boot=live components hostname=limzen-ship quiet splash"
 
-          mkdir -p config/includes.chroot/usr/local/bin \
-                   config/includes.chroot/etc
+              mkdir -p config/includes.chroot/usr/local/bin \
+                       config/includes.chroot/etc \
+                       config/package-lists
 
-          cat << 'MOTD' > config/includes.chroot/etc/motd
+              cat << "MOTD" > config/includes.chroot/etc/motd
           ========================================================================
-             LIMZEN MARITIME OS (Debian Base) - Shipboard & Offline Operations
+             LIMZEN MARITIME OS (Debian 12 Bookworm) - Shipboard Operations
              Limzen Exports Private Limited | Prabanjan Palani
              Ecosystem: ai.limzen.in | walkie.limzen.in | marineatlas.limzen.in
           ========================================================================
           MOTD
 
-          cat << 'CTL' > config/includes.chroot/usr/local/bin/limzen-ctl
+              cat << "CTL" > config/includes.chroot/usr/local/bin/limzen-ctl
           #!/usr/bin/env bash
           set -euo pipefail
 
@@ -59,22 +56,22 @@ jobs:
               echo "Hostname : $(hostname)"
               echo "Kernel   : $(uname -r)"
               echo "Uptime   : $(uptime -p || true)"
-              echo "IP Addr  : $(hostname -I 2>/dev/null || echo 'Offline / Air-gapped')"
-              echo "Disk     : $(df -h / | awk 'NR==2{print $3" / "$2" ("$5" used)"}')"
+              echo "IP Addr  : $(hostname -I 2>/dev/null || echo Offline)"
+              echo "Disk     : $(df -h / | awk "NR==2{print \$3\" / \"\$2\" (\"\$5\" used)\"}")"
               ;;
             netcheck)
               echo "=== LOW-BANDWIDTH / VSAT / AIR-GAP CHECK ==="
               ip -brief addr || true
-              getent hosts limzen.in ai.limzen.in 2>/dev/null || echo "DNS unavailable (Offline shipboard mode active)"
+              getent hosts limzen.in ai.limzen.in 2>/dev/null || echo "Offline shipboard mode active"
               ;;
             help|*)
               echo "Usage: limzen-ctl {status|netcheck|help}"
               ;;
           esac
           CTL
-          chmod +x config/includes.chroot/usr/local/bin/limzen-ctl
+              chmod +x config/includes.chroot/usr/local/bin/limzen-ctl
 
-          cat << 'PKG' > config/package-lists/limzen-maritime.list.chroot
+              cat << "PKG" > config/package-lists/limzen-maritime.list.chroot
           ca-certificates
           curl
           wget
@@ -87,23 +84,16 @@ jobs:
           iputils-ping
           dnsutils
           python3
-          python3-pip
           sqlite3
           unzip
           PKG
 
-      - name: Build Bootable ISO (Limzen-Maritime-OS-amd64.iso)
-        run: |
-          cd limzen-os-builder
-          sudo lb build
-          ISO_FOUND=$(find . -maxdepth 1 -name "*.iso" | head -n 1)
-          if [ -n "$ISO_FOUND" ]; then
-            cp "$ISO_FOUND" ../Limzen-Maritime-OS-amd64.iso
-            ls -lh ../Limzen-Maritime-OS-amd64.iso
-          else
-            echo "ISO build failed"
-            exit 1
-          fi
+              lb build
+
+              ISO_FOUND=$(find /build -maxdepth 1 -name "*.iso" | head -n 1)
+              cp "$ISO_FOUND" /work/Limzen-Maritime-OS-amd64.iso
+              ls -lh /work/Limzen-Maritime-OS-amd64.iso
+            '
 
       - name: Upload ISO Artifact
         uses: actions/upload-artifact@v4
