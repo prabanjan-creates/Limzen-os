@@ -1,0 +1,253 @@
+name: Build Limzen Maritime OS v2 (Full Maritime + Office Edition)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - '.github/workflows/build-limzen-maritime-os-v2-maritime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-maritime-os-v2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build Bootable Limzen Maritime OS v2 ISO (Debian 12 + Maritime Suite + Office)
+        run: |
+          docker run --rm --privileged \
+            -v "$PWD:/work" \
+            -w /work \
+            debian:bookworm bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y live-build
+
+              mkdir -p /build
+              cd /build
+
+              lb config \
+                --distribution bookworm \
+                --architectures amd64 \
+                --backports true \
+                --archive-areas "main contrib non-free non-free-firmware" \
+                --iso-application "Limzen Maritime OS v2 (Full Maritime + Office)" \
+                --iso-publisher "Limzen Exports Private Limited" \
+                --iso-volume "LIMZEN_MARITIME_V2" \
+                --bootappend-live "boot=live components hostname=limzen-ship-v2 quiet splash"
+
+              mkdir -p config/includes.chroot/usr/local/bin \
+                       config/includes.chroot/etc \
+                       config/includes.chroot/etc/skel/Desktop \
+                       config/hooks/live \
+                       config/package-lists
+
+              cat << "MOTD" > config/includes.chroot/etc/motd
+          ========================================================================
+             LIMZEN MARITIME OS v2.0 (Debian 12 - Full Maritime & Office Suite)
+             Limzen Exports Private Limited | Prabanjan Palani
+             Ecosystem: ai.limzen.in | walkie.limzen.in | marineatlas.limzen.in
+          ========================================================================
+          MOTD
+
+              cat << "CTL" > config/includes.chroot/usr/local/bin/limzen-ctl
+          #!/usr/bin/env bash
+          set -euo pipefail
+
+          case "${1:-status}" in
+            status)
+              echo "=== LIMZEN MARITIME OS v2 TELEMETRY ==="
+              echo "Hostname : $(hostname)"
+              echo "Kernel   : $(uname -r)"
+              echo "Uptime   : $(uptime -p || true)"
+              echo "IP Addr  : $(hostname -I 2>/dev/null || echo Offline)"
+              echo "Disk     : $(df -h --output=used,size,pcent / | tail -n 1)"
+              ;;
+            netcheck)
+              echo "=== LOW-BANDWIDTH / VSAT / AIR-GAP CHECK ==="
+              ip -brief addr || true
+              getent hosts limzen.in ai.limzen.in 2>/dev/null || echo "Offline shipboard mode active"
+              ;;
+            nmea)
+              echo "=== LIVE GPS / NMEA 0183 MONITOR (Ctrl+C to exit) ==="
+              cgps -s
+              ;;
+            help|*)
+              echo "Usage: limzen-ctl {status|netcheck|nmea|help}"
+              ;;
+          esac
+          CTL
+              chmod +x config/includes.chroot/usr/local/bin/limzen-ctl
+
+              # Hook to install OpenCPN from bookworm-backports cleanly
+              cat << "HOOK" > config/hooks/live/0100-install-opencpn.hook.chroot
+          #!/bin/sh
+          set -e
+          if ! grep -rq "bookworm-backports" /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+            echo "deb http://deb.debian.org/debian bookworm-backports main contrib non-free non-free-firmware" > /etc/apt/sources.list.d/bookworm-backports.list
+          fi
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -t bookworm-backports opencpn
+          HOOK
+              chmod +x config/hooks/live/0100-install-opencpn.hook.chroot
+
+              # Desktop Shortcuts — Marine Industry & Office Suite
+              cat << "OCPN" > config/includes.chroot/etc/skel/Desktop/OpenCPN-Chartplotter.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=OpenCPN (Chartplotter)
+          Comment=Open-source marine chartplotter, route planner & AIS viewer
+          Exec=opencpn
+          Icon=opencpn
+          Terminal=false
+          Categories=Education;Geography;
+          OCPN
+
+              cat << "GRIB" > config/includes.chroot/etc/skel/Desktop/XyGrib-Weather.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=XyGrib (Marine Weather)
+          Comment=GRIB wind, wave, pressure & ocean weather forecast viewer
+          Exec=XyGrib
+          Icon=xygrib
+          Terminal=false
+          Categories=Science;Geography;
+          GRIB
+
+              cat << "CAD" > config/includes.chroot/etc/skel/Desktop/LibreCAD-Marine.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=LibreCAD (Marine CAD)
+          Comment=2D CAD for ship drawings, piping & engineering schematics
+          Exec=librecad %F
+          Icon=librecad
+          Terminal=false
+          Categories=Graphics;Engineering;
+          CAD
+
+              cat << "RADIO" > config/includes.chroot/etc/skel/Desktop/Fldigi-WEFAX-Radio.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Fldigi (HF Radio / WEFAX)
+          Comment=Digital radio modes, NAVTEX & marine weather fax decoder
+          Exec=fldigi
+          Icon=fldigi
+          Terminal=false
+          Categories=Network;HamRadio;
+          RADIO
+
+              cat << "WORD" > config/includes.chroot/etc/skel/Desktop/Word-Craft.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Word Craft (Writer)
+          Comment=Create and edit Word (.docx/.odt) documents offline
+          Exec=libreoffice --writer %U
+          Icon=libreoffice-writer
+          Terminal=false
+          Categories=Office;WordProcessor;
+          WORD
+
+              cat << "EXCEL" > config/includes.chroot/etc/skel/Desktop/Excel-Sheets.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Excel (Calc)
+          Comment=Create and edit Excel (.xlsx/.csv) spreadsheets offline
+          Exec=libreoffice --calc %U
+          Icon=libreoffice-calc
+          Terminal=false
+          Categories=Office;Spreadsheet;
+          EXCEL
+
+              cat << "PDF" > config/includes.chroot/etc/skel/Desktop/PDF-Craft.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=PDF Craft (Merge & Edit)
+          Comment=Merge, split, rotate, and rearrange PDF files offline
+          Exec=pdfarranger %U
+          Icon=com.github.jeromerobert.pdfarranger
+          Terminal=false
+          Categories=Office;
+          PDF
+
+              cat << "ATLAS" > config/includes.chroot/etc/skel/Desktop/Limzen-Marine-Atlas.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Limzen Marine Atlas
+          Comment=Open marineatlas.limzen.in in browser
+          Exec=firefox-esr https://marineatlas.limzen.in
+          Icon=firefox-esr
+          Terminal=false
+          Categories=Network;WebBrowser;
+          ATLAS
+
+              chmod +x config/includes.chroot/etc/skel/Desktop/*.desktop
+
+              # XFCE Desktop + Marine Open-Source Suite + Office & PDF Suite + Shipboard CLI
+              cat << "PKG" > config/package-lists/limzen-maritime.list.chroot
+          xfce4
+          xfce4-terminal
+          lightdm
+          thunar
+          mousepad
+          firefox-esr
+          xygrib
+          xygrib-maps
+          xtide
+          xtide-data
+          gpsd
+          gpsd-clients
+          gpsd-tools
+          librecad
+          fldigi
+          minicom
+          libreoffice-writer
+          libreoffice-calc
+          libreoffice-draw
+          pdfarranger
+          evince
+          poppler-utils
+          qpdf
+          ca-certificates
+          curl
+          wget
+          jq
+          rsync
+          screen
+          tmux
+          htop
+          net-tools
+          iputils-ping
+          dnsutils
+          python3
+          sqlite3
+          unzip
+          PKG
+
+              lb build
+
+              ISO_FOUND=$(find /build -maxdepth 1 -name "*.iso" | head -n 1)
+              cp "$ISO_FOUND" /work/Limzen-Maritime-OS-v2-Full-amd64.iso
+              ls -lh /work/Limzen-Maritime-OS-v2-Full-amd64.iso
+            '
+
+      - name: Upload v2 Full Maritime ISO Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Limzen-Maritime-OS-v2-Full-ISO
+          path: Limzen-Maritime-OS-v2-Full-amd64.iso
+
+      - name: Publish GitHub Release for v2 Full Maritime Edition
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: os-v2.0.0-maritime-${{ github.run_number }}
+          name: Limzen Maritime OS v2.0.0 — Full Maritime & Office Suite (Build ${{ github.run_number }})
+          files: Limzen-Maritime-OS-v2-Full-amd64.iso
